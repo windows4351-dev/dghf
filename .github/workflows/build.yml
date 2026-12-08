@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Scriptonit APK
 
 on:
   workflow_dispatch:
@@ -13,7 +13,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,27 +28,34 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Select project directory
+      - name: Extract Android project from ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
-
-          if [ -f "scriptonit_56/settings.gradle.kts" ] && [ -f "scriptonit_56/app/build.gradle.kts" ]; then
-            echo "dir=scriptonit_56" >> "$GITHUB_OUTPUT"
-            echo "Using project directory: scriptonit_56"
-          elif [ -f "settings.gradle.kts" ] && [ -f "app/build.gradle.kts" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-            echo "Using project directory: repository root"
-          elif [ -f "settings.gradle" ] && [ -f "app/build.gradle" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-            echo "Using project directory: repository root"
-          else
-            echo "ERROR: Android Gradle project not found."
+          ARCHIVE="Scriptonit-5.6-GitHub-Build-Fixed.zip"
+          if [ ! -f "$ARCHIVE" ]; then
+            echo "ERROR: $ARCHIVE is missing from the repository root."
+            echo "Files in repository root:"
             ls -la
-            ls -la scriptonit_56 2>/dev/null || true
             exit 1
           fi
+
+          DEST="$RUNNER_TEMP/scriptonit-source"
+          mkdir -p "$DEST"
+          unzip -q "$ARCHIVE" -d "$DEST"
+
+          PROJECT="$DEST/scriptonit_56"
+          if [ ! -f "$PROJECT/settings.gradle.kts" ] || [ ! -f "$PROJECT/app/build.gradle.kts" ]; then
+            echo "ERROR: ZIP was extracted, but expected Gradle files were not found."
+            echo "Extracted files:"
+            find "$DEST" -maxdepth 5 -type f | sort | head -200
+            exit 1
+          fi
+
+          echo "dir=$PROJECT" >> "$GITHUB_OUTPUT"
+          echo "Android project found at: $PROJECT"
+          ls -la "$PROJECT"
 
       - name: Build debug APK
         working-directory: ${{ steps.project.outputs.dir }}
