@@ -1,4 +1,4 @@
-name: Universal Android Build
+name: Build Android APK
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Скачивание репозитория
         uses: actions/checkout@v4
@@ -20,30 +21,40 @@ jobs:
       - name: Настройка Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Распаковка архива и сборка APK
+      - name: Распаковка и сборка APK
         run: |
-          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          set -e
+          rm -rf extracted_project
+
+          # Берём самый свежий .zip архив в репозитории (если их несколько)
+          ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || find . -maxdepth 2 -name "*.zip" | head -n 1)
+
           if [ -n "$ZIP_FILE" ]; then
-            echo "Найден архив $ZIP_FILE, распаковываю..."
-            unzip -q "$ZIP_FILE" -d extracted_project
+            echo "Распаковка архива: $ZIP_FILE"
+            mkdir -p extracted_project
+            unzip -oq "$ZIP_FILE" -d extracted_project
+            chmod -R 755 extracted_project
           fi
 
-          PROJECT_FILE=$(find . -name "settings.gradle.kts" -o -name "settings.gradle" | head -n 1)
+          # Поиск корня Android-проекта
+          PROJECT_FILE=$(find . -maxdepth 4 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
           if [ -z "$PROJECT_FILE" ]; then
-            echo "Ошибка: файлы Android-проекта не найдены даже после распаковки!"
-            ls -la
+            echo "ОШИБКА: Файлы Android-проекта не найдены!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          echo "Найден проект в папке: $PROJECT_DIR"
+          echo "Сборка проекта из папки: $PROJECT_DIR"
           cd "$PROJECT_DIR"
+
+          # Генерация Gradle Wrapper и сборка APK
           gradle wrapper --gradle-version 8.7
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Загрузка готового APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: "**/app/build/outputs/apk/debug/*.apk"
+          if-no-files-found: error
