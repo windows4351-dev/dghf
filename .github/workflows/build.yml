@@ -20,13 +20,21 @@ jobs:
       - name: Настройка Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Автопоиск проекта и сборка APK
+      - name: Распаковка архива и сборка APK
         run: |
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Найден архив $ZIP_FILE, распаковываю..."
+            unzip -q "$ZIP_FILE" -d extracted_project
+          fi
+
           PROJECT_FILE=$(find . -name "settings.gradle.kts" -o -name "settings.gradle" | head -n 1)
           if [ -z "$PROJECT_FILE" ]; then
-            echo "Ошибка: файлы Android-проекта не найдены!"
+            echo "Ошибка: файлы Android-проекта не найдены даже после распаковки!"
+            ls -la
             exit 1
           fi
+
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
           echo "Найден проект в папке: $PROJECT_DIR"
           cd "$PROJECT_DIR"
